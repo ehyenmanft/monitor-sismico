@@ -255,6 +255,13 @@ function urlSatelite(lat: number, lon: number): string {
   return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=${lon - d},${lat - d},${lon + d},${lat + d}&bboxSR=4326&size=900,700&format=png&f=image`;
 }
 
+function escHtml(str: string): string {
+  return (str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
 function textoTelegram(e: SismoItem, cruce: SismoItem | null): string {
   const emoji = e.magnitud >= 6 ? "🔴" : e.magnitud >= 5 ? "🟠" : e.magnitud >= 4 ? "🟡" : "🟢";
   const fechaObj = new Date(e.t_epoch);
@@ -264,8 +271,8 @@ function textoTelegram(e: SismoItem, cruce: SismoItem | null): string {
     hour: "2-digit", minute: "2-digit", hour12: false
   });
 
-  let txt = `${emoji} *SISMO M ${e.magnitud.toFixed(1)}*\n`
-          + `📍 ${e.lugar}\n`
+  let txt = `${emoji} <b>SISMO M ${e.magnitud.toFixed(1)}</b>\n`
+          + `📍 ${escHtml(e.lugar)}\n`
           + `🕐 ${horaVE} (hora de Venezuela)\n`
           + `⬇ Profundidad: ${e.profundidad_km.toFixed(0)} km\n`;
 
@@ -274,7 +281,7 @@ function textoTelegram(e: SismoItem, cruce: SismoItem | null): string {
   const felt = e.felt || (cruce && cruce.felt);
 
   if (tsunami) {
-    txt += `\n🌊 *INFORMACIÓN DE TSUNAMI*\n`
+    txt += `\n🌊 <b>INFORMACIÓN DE TSUNAMI</b>\n`
          + `Este sismo ocurrió en una zona donde puede aplicar un aviso de tsunami.\n`
          + `👉 Boletín oficial: https://www.tsunami.gov\n`;
   }
@@ -292,20 +299,20 @@ function textoTelegram(e: SismoItem, cruce: SismoItem | null): string {
   }
 
   if (cruce) {
-    txt += `✅ *Confirmado por dos redes:* ${e.fuente} M ${e.magnitud.toFixed(1)} · ${cruce.fuente} M ${cruce.magnitud.toFixed(1)}\n`;
+    txt += `✅ <b>Confirmado por dos redes:</b> ${escHtml(e.fuente)} M ${e.magnitud.toFixed(1)} · ${escHtml(cruce.fuente)} M ${cruce.magnitud.toFixed(1)}\n`;
   } else {
-    txt += `ℹ️ Reporte preliminar de ${e.fuente} (aún sin confirmación de otra red)\n`;
+    txt += `ℹ️ Reporte preliminar de ${escHtml(e.fuente)} (aún sin confirmación de otra red)\n`;
   }
 
-  txt += `\n🌍 Verlo en SISMO·MONITOR:\n${CONFIG.WEB_URL}#evento=${e.id}`;
+  txt += `\n🌍 Verlo en SISMO·MONITOR:\n${CONFIG.WEB_URL}#evento=${encodeURIComponent(e.id)}`;
   return txt;
 }
 
-async function enviarTelegram(token: string, canal: string, e: SismoItem, cruce: SismoItem | null) {
-  if (!token || !canal) return;
+async function enviarTelegram(token: string, canal: string, e: SismoItem, cruce: SismoItem | null): Promise<boolean> {
+  if (!token || !canal) return false;
   const texto = textoTelegram(e, cruce);
 
-  // 1) Enviar Foto Satelital
+  // 1) Enviar Foto Satelital con HTML parse_mode
   let enviado = false;
   if (CONFIG.CANAL_CON_IMAGEN) {
     try {
@@ -316,31 +323,44 @@ async function enviarTelegram(token: string, canal: string, e: SismoItem, cruce:
           chat_id: canal,
           photo: urlSatelite(e.lat, e.lon),
           caption: texto,
-          parse_mode: "Markdown",
+          parse_mode: "HTML",
         }),
       });
       const dataFoto = await resFoto.json();
-      enviado = dataFoto.ok;
-    } catch (_e) {}
+      enviado = dataFoto.ok === true;
+      if (!enviado) {
+        console.warn("sendPhoto falló en Telegram:", dataFoto);
+      }
+    } catch (err) {
+      console.error("Error en sendPhoto:", err);
+    }
   }
 
-  // 2) Fallback Texto
+  // 2) Fallback Texto con HTML parse_mode
   if (!enviado) {
     try {
-      await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      const resMsg = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           chat_id: canal,
           text: texto,
-          parse_mode: "Markdown",
+          parse_mode: "HTML",
+          disable_web_page_preview: false,
         }),
       });
-    } catch (_e) {}
+      const dataMsg = await resMsg.json();
+      enviado = dataMsg.ok === true;
+      if (!enviado) {
+        console.error("sendMessage falló en Telegram:", dataMsg);
+      }
+    } catch (err) {
+      console.error("Error en sendMessage:", err);
+    }
   }
 
-  // 3) Pin de Ubicación
-  if (CONFIG.CANAL_CON_MAPA) {
+  // 3) Pin de Ubicación (solo si el mensaje se envió exitosamente)
+  if (enviado && CONFIG.CANAL_CON_MAPA) {
     try {
       await fetch(`https://api.telegram.org/bot${token}/sendLocation`, {
         method: "POST",
@@ -353,6 +373,8 @@ async function enviarTelegram(token: string, canal: string, e: SismoItem, cruce:
       });
     } catch (_e) {}
   }
+
+  return enviado;
 }
 
 // Manejador Principal
@@ -453,28 +475,30 @@ serve(async (req) => {
 
     if (enviados < 3 && telegramToken && telegramCanal) {
       const cruce = cruzarFuentes(e, todosEventos);
-      await enviarTelegram(telegramToken, telegramCanal, e, cruce);
+      const exito = await enviarTelegram(telegramToken, telegramCanal, e, cruce);
 
-      // Registrar alerta publicada en base de datos
-      await supabase.from("telegram_publicados").insert({
-        id: e.id,
-        sismo_id: e.id,
-        fecha_hora_utc: e.fecha_hora_utc,
-        lat: e.lat,
-        lon: e.lon,
-        magnitud: e.magnitud,
-      });
+      if (exito) {
+        // Registrar alerta publicada en base de datos solo si se envió con éxito
+        await supabase.from("telegram_publicados").insert({
+          id: e.id,
+          sismo_id: e.id,
+          fecha_hora_utc: e.fecha_hora_utc,
+          lat: e.lat,
+          lon: e.lon,
+          magnitud: e.magnitud,
+        });
 
-      listaPub.push({
-        id: e.id,
-        fecha_hora_utc: e.fecha_hora_utc,
-        lat: e.lat,
-        lon: e.lon,
-        magnitud: e.magnitud,
-      });
+        listaPub.push({
+          id: e.id,
+          fecha_hora_utc: e.fecha_hora_utc,
+          lat: e.lat,
+          lon: e.lon,
+          magnitud: e.magnitud,
+        });
 
-      enviadosEnCiclo.push(e);
-      enviados++;
+        enviadosEnCiclo.push(e);
+        enviados++;
+      }
     }
   }
 

@@ -471,13 +471,20 @@ function urlSatelite_(lat, lon) {
        + '&bboxSR=4326&size=900,700&format=png&f=image';
 }
 
+function escHtml_(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 /** Texto del mensaje, con validación cruzada si existe. */
 function textoEvento_(e, cruce) {
   var emoji = e.mag >= 6 ? '🔴' : e.mag >= 5 ? '🟠' : e.mag >= 4 ? '🟡' : '🟢';
   var hora = Utilities.formatDate(e.t, 'America/Caracas', 'dd/MM/yyyy HH:mm');
 
-  var txt = emoji + ' *SISMO M ' + e.mag.toFixed(1) + '*\n'
-          + '📍 ' + e.lugar + '\n'
+  var txt = emoji + ' <b>SISMO M ' + e.mag.toFixed(1) + '</b>\n'
+          + '📍 ' + escHtml_(e.lugar) + '\n'
           + '🕐 ' + hora + ' (hora de Venezuela)\n'
           + '⬇ Profundidad: ' + e.prof.toFixed(0) + ' km\n';
 
@@ -487,10 +494,10 @@ function textoEvento_(e, cruce) {
   var felt    = e.felt    || (cruce && cruce.felt);
 
   if (tsunami) {
-    txt += '\n🌊 *INFORMACIÓN DE TSUNAMI*\n'
+    txt += '\n🌊 <b>INFORMACIÓN DE TSUNAMI</b>\n'
          + 'Este sismo ocurrió en una zona donde puede aplicar un aviso de tsunami.\n'
          + '👉 Boletín oficial: https://www.tsunami.gov\n'
-         + '_Si estás en la costa y el sismo fue fuerte o largo, no esperes avisos: aléjate hacia zonas altas y sigue a Protección Civil._\n';
+         + '<i>Si estás en la costa y el sismo fue fuerte o largo, no esperes avisos: aléjate hacia zonas altas y sigue a Protección Civil.</i>\n';
   }
   if (pager) {
     var nivel = {
@@ -507,18 +514,18 @@ function textoEvento_(e, cruce) {
 
   // validación cruzada entre redes sismológicas
   if (cruce) {
-    txt += '✅ *Confirmado por dos redes:* '
-         + e.fuente + ' M ' + e.mag.toFixed(1) + ' · '
-         + cruce.fuente + ' M ' + cruce.mag.toFixed(1) + '\n';
+    txt += '✅ <b>Confirmado por dos redes:</b> '
+         + escHtml_(e.fuente) + ' M ' + e.mag.toFixed(1) + ' · '
+         + escHtml_(cruce.fuente) + ' M ' + cruce.mag.toFixed(1) + '\n';
     var dif = Math.abs(cruce.mag - e.mag);
     if (dif >= 0.5) {
-      txt += '   _(diferencia de ' + dif.toFixed(1) + ' entre redes: las magnitudes se recalculan en las horas siguientes)_\n';
+      txt += '   <i>(diferencia de ' + dif.toFixed(1) + ' entre redes: las magnitudes se recalculan en las horas siguientes)</i>\n';
     }
   } else {
-    txt += 'ℹ️ Reporte preliminar de ' + e.fuente + ' (aún sin confirmación de otra red)\n';
+    txt += 'ℹ️ Reporte preliminar de ' + escHtml_(e.fuente) + ' (aún sin confirmación de otra red)\n';
   }
 
-  txt += '\n🌍 Verlo en SISMO·MONITOR:\n' + CONFIG.WEB_URL + '#evento=' + e.id;
+  txt += '\n🌍 Verlo en SISMO·MONITOR:\n' + CONFIG.WEB_URL + '#evento=' + encodeURIComponent(e.id);
   return txt;
 }
 
@@ -536,7 +543,7 @@ function publicarEnCanal_(e, cruce) {
       chat_id: destino,
       photo: urlSatelite_(e.lat, e.lon),
       caption: texto,
-      parse_mode: 'Markdown'
+      parse_mode: 'HTML'
     });
     enviado = r && r.ok;
     if (!enviado) Logger.log('sendPhoto falló, se envía solo texto: ' + JSON.stringify(r));
@@ -544,14 +551,15 @@ function publicarEnCanal_(e, cruce) {
 
   // 2) respaldo: mensaje de texto (si la imagen no se pudo adjuntar)
   if (!enviado) {
-    apiTelegram_('sendMessage', {
+    var rMsg = apiTelegram_('sendMessage', {
       chat_id: destino, text: texto,
-      parse_mode: 'Markdown', disable_web_page_preview: false
+      parse_mode: 'HTML', disable_web_page_preview: false
     });
+    enviado = rMsg && rMsg.ok;
   }
 
   // 3) pin de mapa interactivo: el suscriptor mide su distancia real al epicentro
-  if (CONFIG.CANAL_CON_MAPA) {
+  if (enviado && CONFIG.CANAL_CON_MAPA) {
     apiTelegram_('sendLocation', {
       chat_id: destino, latitude: e.lat, longitude: e.lon
     });
@@ -568,7 +576,7 @@ function enviarTelegram_(e, destino) {
   var texto = textoEvento_(e, null).replace('\n\n🌍', dist + '\n\n🌍');
   apiTelegram_('sendMessage', {
     chat_id: destino, text: texto,
-    parse_mode: 'Markdown', disable_web_page_preview: true
+    parse_mode: 'HTML', disable_web_page_preview: true
   });
 }
 

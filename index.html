@@ -4903,17 +4903,47 @@ async function fetchEMSC(){
 }
 
 /* fusiona N listas en orden de prioridad, descartando duplicados
-   (mismo evento reportado por varias redes: <10 min y <0.5°) */
+   (mismo evento reportado por varias redes: <10 min y <0.5°).
+   IMPORTANTE: Solo deduplica entre redes DISTINTAS (o.src !== e.src).
+   Los eventos de una misma red (como réplicas inmediatas a los pocos minutos)
+   jamás deben eliminarse entre sí. */
 function mergeSources(listas){
   const out = [];
   listas.forEach(lista=>{
     lista.forEach(e=>{
-      const dup = out.some(o =>
-        Math.abs(o.time-e.time) < 10*60*1000 &&
-        Math.abs(o.lat-e.lat) < 0.5 &&
-        Math.abs(o.lon-e.lon) < 0.5
-      );
-      if(!dup) out.push(e);
+      if(!e || isNaN(e.lat) || isNaN(e.lon) || isNaN(e.time)) return;
+
+      // Buscar si YA existe este mismo sismo reportado por OTRA fuente (el más cercano en tiempo)
+      let bestIndex = -1;
+      let minDiff = 10 * 60 * 1000;
+
+      for(let i = 0; i < out.length; i++){
+        const o = out[i];
+        if(o.id === e.id){
+          bestIndex = i;
+          break;
+        }
+        if(o.src !== e.src &&
+           Math.abs(o.lat - e.lat) < 0.6 &&
+           Math.abs(o.lon - e.lon) < 0.6){
+          const diff = Math.abs(o.time - e.time);
+          if(diff < minDiff){
+            minDiff = diff;
+            bestIndex = i;
+          }
+        }
+      }
+
+      if(bestIndex === -1){
+        out.push(e);
+      } else {
+        // Enriquecer el evento ya existente con metadatos de la otra red
+        const o = out[bestIndex];
+        if(e.tsunami) o.tsunami = true;
+        if(e.pager && !o.pager) o.pager = e.pager;
+        if(e.felt && !o.felt) o.felt = e.felt;
+        if(!o.cruce && o.src !== e.src) o.cruce = `${e.src} M ${e.mag.toFixed(1)}`;
+      }
     });
   });
   // el panel muestra las últimas 24 h; los catálogos pueden traer más historia
