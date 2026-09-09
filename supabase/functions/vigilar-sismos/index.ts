@@ -380,7 +380,11 @@ async function enviarTelegram(token: string, canal: string, e: SismoItem, cruce:
 // Manejador Principal
 serve(async (req) => {
   const supabaseUrl = Deno.env.get("SUPABASE_URL") || "https://tjzpvqhzonlajxjhwdnq.supabase.co";
-  const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_ANON_KEY")!;
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  const supabaseKey = serviceKey || anonKey!;
+  console.log(`[Vigilar-Sismos] Autenticación Supabase usando: ${serviceKey ? "SERVICE_ROLE_KEY" : "ANON_KEY"}`);
+
   const telegramToken = Deno.env.get("TELEGRAM_TOKEN") || "8500009636:AAGncWneX5oVcdQQiLaL90Cjx5BMy97VYYg";
   const telegramCanal = Deno.env.get("TELEGRAM_CANAL") || "@sismomonitorve";
   const telegramChatId = Deno.env.get("TELEGRAM_CHAT_ID") || "7425345074";
@@ -424,17 +428,22 @@ serve(async (req) => {
     .upsert(registrosParaDB, { onConflict: "id", ignoreDuplicates: false });
 
   if (errorUpsert) {
-    console.error("Error en upsert:", errorUpsert);
+    console.error("[Vigilar-Sismos] Error en upsert de sismos:", errorUpsert);
   }
 
   // Obtener alertas publicadas en las últimas 48 horas para deduplicar
   const hace48h = new Date(Date.now() - 48 * 3600000).toISOString();
-  const { data: yaPublicados } = await supabase
+  const { data: yaPublicados, error: errSelect } = await supabase
     .from("telegram_publicados")
     .select("id, fecha_hora_utc, lat, lon, magnitud")
     .gte("fecha_hora_utc", hace48h);
 
+  if (errSelect) {
+    console.error("[Vigilar-Sismos] ERROR al consultar telegram_publicados:", errSelect);
+  }
+
   const listaPub = yaPublicados || [];
+  console.log(`[Vigilar-Sismos] Sismos previos en memoria de Telegram (48h): ${listaPub.length}`);
 
   function yaFuePublicado(e: SismoItem): boolean {
     const eEpoch = e.t_epoch;
@@ -478,15 +487,38 @@ serve(async (req) => {
       const exito = await enviarTelegram(telegramToken, telegramCanal, e, cruce);
 
       if (exito) {
-        // Registrar alerta publicada en base de datos solo si se envió con éxito
-        await supabase.from("telegram_publicados").insert({
-          id: e.id,
-          sismo_id: e.id,
-          fecha_hora_utc: e.fecha_hora_utc,
-          lat: e.lat,
-          lon: e.lon,
-          magnitud: e.magnitud,
-        });
+        // Registrar alerta publicada en base de datos con upsert y reintento resiliente
+        const { error: errInsert } = await supabase
+          .from("telegram_publicados")
+          .upsert({
+            id: e.id,
+            sismo_id: e.id,
+            fecha_hora_utc: e.fecha_hora_utc,
+            lat: e.lat,
+            lon: e.lon,
+            magnitud: e.magnitud,
+          }, { onConflict: "id" });
+
+        if (errInsert) {
+          console.error("[Vigilar-Sismos] ERROR al guardar con sismo_id en telegram_publicados:", errInsert);
+          // Reintentar sin referencia foránea por si sismos falló
+          const { error: errRetry } = await supabase
+            .from("telegram_publicados")
+            .upsert({
+              id: e.id,
+              fecha_hora_utc: e.fecha_hora_utc,
+              lat: e.lat,
+              lon: e.lon,
+              magnitud: e.magnitud,
+            }, { onConflict: "id" });
+          if (errRetry) {
+            console.error("[Vigilar-Sismos] ERROR crítico reintentando telegram_publicados:", errRetry);
+          } else {
+            console.log(`[Vigilar-Sismos] Alerta guardada en DB (fallback sin sismo_id): ${e.id}`);
+          }
+        } else {
+          console.log(`[Vigilar-Sismos] Alerta guardada exitosamente en DB: ${e.id}`);
+        }
 
         listaPub.push({
           id: e.id,

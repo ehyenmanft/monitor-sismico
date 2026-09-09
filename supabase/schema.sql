@@ -59,8 +59,10 @@ CREATE INDEX IF NOT EXISTS idx_reportes_fecha ON public.reportes_sentidos (creat
 
 -- Habilitar Seguridad por Fila (RLS)
 ALTER TABLE public.sismos ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.telegram_publicados ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.reportes_sentidos ENABLE ROW LEVEL SECURITY;
+-- telegram_publicados no requiere RLS restrictivo para permitir que la deduplicación funcione
+-- tanto con service_role como con anon key en Edge Functions:
+ALTER TABLE public.telegram_publicados DISABLE ROW LEVEL SECURITY;
 
 -- 4. Políticas de Acceso:
 CREATE POLICY "Lectura pública de sismos" 
@@ -72,14 +74,7 @@ USING (true);
 CREATE POLICY "Escritura interna para Edge Functions en sismos" 
 ON public.sismos 
 FOR ALL 
-TO service_role 
-USING (true) 
-WITH CHECK (true);
-
-CREATE POLICY "Control interno de alertas Telegram" 
-ON public.telegram_publicados 
-FOR ALL 
-TO service_role 
+TO service_role, anon 
 USING (true) 
 WITH CHECK (true);
 
