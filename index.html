@@ -92,6 +92,15 @@ button,select,a{touch-action:manipulation}
 #rpInfo .rpi-txt{min-width:0;flex:1}
 #rpInfo .rpi-place{font-size:12px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #rpInfo .rpi-meta{font-size:10px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rpLista{max-height:150px;overflow-y:auto;margin:0 0 9px;border:1px solid var(--line);border-radius:8px;background:#0d1218;overscroll-behavior:contain}
+#rpLista:empty,#rpBar.sinlista #rpLista{display:none}
+#rpLista .rpl{display:flex;align-items:center;gap:8px;padding:5px 8px;border-bottom:1px solid rgba(255,255,255,0.05);cursor:pointer;font-size:11px}
+#rpLista .rpl:last-child{border-bottom:none}
+#rpLista .rpl:hover{background:#141b24}
+#rpLista .rpl.nuevo{background:rgba(240,127,60,0.12)}
+#rpLista .rpl-mag{font-family:'Archivo',sans-serif;font-weight:800;font-size:11px;padding:2px 5px;border-radius:4px;color:#0b0f14;flex-shrink:0;min-width:30px;text-align:center}
+#rpLista .rpl-place{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
+#rpLista .rpl-time{flex-shrink:0;color:var(--muted);font-size:10px}
 #anList{
   max-height:230px;overflow-y:auto;margin:0 -4px;padding:0 4px;
   border:1px solid var(--line);border-radius:8px;padding:6px 6px 2px;background:#0d1218;
@@ -120,6 +129,7 @@ button,select,a{touch-action:manipulation}
   #rpBar .rptop{gap:7px;flex-wrap:wrap}
   #rpCount{width:100%;text-align:left;margin-left:0}
   #rpInfo{margin-bottom:7px;padding:6px 8px}
+  #rpLista{max-height:110px;margin-bottom:7px}
 }
 
 
@@ -1530,6 +1540,7 @@ body.ocultarT #timeline{display:none}
     <button id="rpPlay">⏸</button>
     <button id="rpRestart" title="Reiniciar">↺</button>
     <button id="rpLine" title="Trazo del recorrido">〰</button>
+    <button id="rpListBtn" title="Lista de eventos">☰</button>
     <select id="rpSpeed">
       <option value="1">1×</option><option value="2" selected>2×</option>
       <option value="4">4×</option><option value="8">8×</option>
@@ -1539,6 +1550,7 @@ body.ocultarT #timeline{display:none}
     <button id="rpClose" title="Salir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg></button>
   </div>
   <div id="rpInfo" class="vacio"><span class="rpi-mag" id="rpiMag">—</span><div class="rpi-txt"><div class="rpi-place" id="rpiPlace">—</div><div class="rpi-meta" id="rpiMeta"></div></div></div>
+  <div id="rpLista"></div>
   <div id="rpProg"><div id="rpFill"></div></div>
 </div>
 
@@ -3703,6 +3715,7 @@ function rpLimpiar(){
   rpTrazo.clear();
   rpIdx = 0;
   rpInfoIdx = -1;
+  const rl = document.getElementById('rpLista'); if(rl) rl.textContent = '';
 }
 
 function rpSalir(){
@@ -3710,6 +3723,34 @@ function rpSalir(){
   rpLimpiar();          // el trazo permanece durante toda la reproducción y se borra al cerrar
   markerGroup.visible = true;
   document.getElementById('rpBar').classList.remove('on');
+}
+
+/* lista de eventos que se va armando durante la reproducción (más reciente arriba) */
+const RP_LISTA_MAX = 300;
+function rpListaAgregar(d){
+  const lista = document.getElementById('rpLista');
+  if(!lista) return;
+  const prev = lista.querySelector('.rpl.nuevo');
+  if(prev) prev.classList.remove('nuevo');
+  const row = document.createElement('div');
+  row.className = 'rpl nuevo';
+  const mag = Number(d.mag);
+  const mg = document.createElement('span');
+  mg.className = 'rpl-mag';
+  mg.textContent = isFinite(mag) ? mag.toFixed(1) : '?';
+  mg.style.background = magCss(isFinite(mag) ? mag : 0);
+  const pl = document.createElement('span');
+  pl.className = 'rpl-place';
+  pl.textContent = d.place || '—';
+  const tm = document.createElement('span');
+  tm.className = 'rpl-time';
+  tm.textContent = new Date(d.time).toLocaleString(LANG==='en'?'en-GB':'es',
+    {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  row.append(mg, pl, tm);
+  row.addEventListener('click', ()=>{ if(isFinite(d.lat) && isFinite(d.lon)) flyTo(d.lat, d.lon); });
+  lista.prepend(row);
+  while(lista.children.length > RP_LISTA_MAX) lista.lastChild.remove();
+  lista.scrollTop = 0;
 }
 
 /* añade al globo los eventos cuya hora ya pasó */
@@ -3722,6 +3763,7 @@ function rpAvanzar(){
     m.userData.nace = performance.now();
     m.scale.setScalar(0.01);
     rpGrupo.add(m);
+    rpListaAgregar(d);
 
     // unir con el evento anterior (tope de segmentos para no ahogar equipos modestos)
     if(rpTrazoOn && rpIdx > 0 && rpTrazo.children.length < 2500){
@@ -3807,6 +3849,12 @@ document.getElementById('rpLine').addEventListener('click', ()=>{
   }
 });
 document.getElementById('rpLine').style.color = 'var(--accent)';
+document.getElementById('rpListBtn').addEventListener('click', ()=>{
+  const bar = document.getElementById('rpBar');
+  bar.classList.toggle('sinlista');
+  document.getElementById('rpListBtn').style.color = bar.classList.contains('sinlista') ? 'var(--muted)' : 'var(--accent)';
+});
+document.getElementById('rpListBtn').style.color = 'var(--accent)';
 document.getElementById('rpClose').addEventListener('click', rpSalir);
 document.getElementById('rpProg').addEventListener('click', e=>{
   const r = e.currentTarget.getBoundingClientRect();
