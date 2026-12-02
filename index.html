@@ -1074,6 +1074,22 @@ body.ocultarT #timeline{display:none}
   white-space:nowrap;
   pointer-events:none;
 }
+/* ---------- fluidez móvil / PWA ---------- */
+@media (max-width:820px), (pointer:coarse){
+  :root{--panel:#10151cf7}
+  *, *::before, *::after{backdrop-filter:none !important;-webkit-backdrop-filter:none !important}
+  #left,#right,#timeline,#detail,#list,#anList,.rm-content{
+    overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+  }
+  #left,#right,#timeline{will-change:transform;contain:layout paint}
+  #scene{touch-action:none}
+  button,a,[role="button"]{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+  .live-pulse,.hctrl button.tgbtn,.tgbtn{animation:none !important}
+  header button,.hctrl button{transition:background-color .15s,color .15s,border-color .15s !important}
+}
+@media (prefers-reduced-motion:reduce){
+  .live-pulse,.sw-ring,.brand .dot,.rm-logo-dot{animation:none !important}
+}
 </style>
 </head>
 <body>
@@ -1600,8 +1616,9 @@ const magCss   = m => m >= 6 ? 'var(--m4)' : m >= 4.5 ? 'var(--m3)' : m >= 2.5 ?
 
 /* ================= escena ================= */
 const canvas = document.getElementById('scene');
-const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const ES_MOVIL_GPU = matchMedia('(pointer:coarse)').matches || innerWidth <= 820;
+const renderer = new THREE.WebGLRenderer({canvas, antialias:!ES_MOVIL_GPU, alpha:true, powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio, ES_MOVIL_GPU ? 1.5 : 2));
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 1, 2000);
 let camDist = 320;
@@ -2099,7 +2116,7 @@ function autoAjustarSatBtns(){
     btns.style.right = '14px';
   }
 }
-window.addEventListener('resize', ()=>{ autoAjustarDetail(); autoAjustarSatBtns(); });
+window.addEventListener('resize', ()=>{ autoAjustarDetail(); autoAjustarSatBtns(); }, {passive:true});
 
 document.getElementById('dclose').onclick = cerrarDetail;
 document.getElementById('btnScrollTop')?.addEventListener('click', (e)=>{
@@ -4979,13 +4996,16 @@ async function fetchQuakes(){
 }
 
 /* ================= loop ================= */
+let _rsW = 0, _rsH = 0;
 function resize(){
+  if(innerWidth === _rsW && innerHeight === _rsH) return;
+  _rsW = innerWidth; _rsH = innerHeight;
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth/innerHeight;
   camera.updateProjectionMatrix();
   renderTimeline();
 }
-addEventListener('resize', ()=>{
+function ajustarMovidos(){
   ['left','right','timeline','analisis','info'].forEach(id=>{
     const el = document.getElementById(id);
     if(el && el.classList.contains('movido')){
@@ -4993,8 +5013,12 @@ addEventListener('resize', ()=>{
       el.style.maxHeight = Math.max(160, innerHeight - y - 16) + 'px';
     }
   });
-});
-addEventListener('resize', resize);
+}
+let _rsPend = false;
+addEventListener('resize', ()=>{
+  if(_rsPend) return; _rsPend = true;
+  requestAnimationFrame(()=>{ _rsPend = false; ajustarMovidos(); resize(); });
+}, {passive:true});
 resize();
 
 /* distancia inicial calculada para que el globo entre completo en cualquier pantalla */
