@@ -86,6 +86,12 @@ button,select,a{touch-action:manipulation}
 #rpClose{margin-left:6px}
 #rpProg{height:8px;background:#161d26;border-radius:4px;cursor:pointer;position:relative;overflow:hidden}
 #rpFill{position:absolute;inset:0 auto 0 0;width:0;background:linear-gradient(90deg,#3ec6a8,#e8b23c,#f07f3c);border-radius:4px}
+#rpInfo{display:flex;align-items:center;gap:9px;margin-bottom:9px;padding:7px 9px;background:#0d1218;border:1px solid var(--line);border-radius:8px;min-height:36px;box-sizing:border-box}
+#rpInfo.vacio{display:none}
+#rpInfo .rpi-mag{font-family:'Archivo',sans-serif;font-weight:800;font-size:14px;line-height:1;padding:4px 7px;border-radius:6px;color:#0b0f14;flex-shrink:0;background:var(--m1)}
+#rpInfo .rpi-txt{min-width:0;flex:1}
+#rpInfo .rpi-place{font-size:12px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rpInfo .rpi-meta{font-size:10px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #anList{
   max-height:230px;overflow-y:auto;margin:0 -4px;padding:0 4px;
   border:1px solid var(--line);border-radius:8px;padding:6px 6px 2px;background:#0d1218;
@@ -113,6 +119,7 @@ button,select,a{touch-action:manipulation}
   #rpBar{bottom:64px;padding:9px 11px}
   #rpBar .rptop{gap:7px;flex-wrap:wrap}
   #rpCount{width:100%;text-align:left;margin-left:0}
+  #rpInfo{margin-bottom:7px;padding:6px 8px}
 }
 
 
@@ -1074,6 +1081,11 @@ body.ocultarT #timeline{display:none}
   white-space:nowrap;
   pointer-events:none;
 }
+/* botón detener / continuar rotación */
+#rotBtn .ico-girar{display:none !important}
+#rotBtn.pausada .ico-pausa{display:none !important}
+#rotBtn.pausada .ico-girar{display:block !important}
+#rotBtn.pausada{color:var(--accent);border-color:var(--accent)}
 /* ---------- fluidez móvil / PWA ---------- */
 @media (max-width:820px), (pointer:coarse){
   :root{--panel:#10151cf7}
@@ -1111,6 +1123,7 @@ body.ocultarT #timeline{display:none}
     <button id="pnEventos" class="icobtn hdr-btn hdr-eventos" title="Eventos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.5h10M9 12h10M9 17.5h10" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="5.2" cy="6.5" r="1.5" fill="currentColor"/><circle cx="5.2" cy="12" r="1.5" fill="currentColor"/><circle cx="5.2" cy="17.5" r="1.5" fill="currentColor"/></svg></button>
     <button id="pnTl" class="icobtn hdr-btn hdr-tl" title="Sismógrafo 24 h"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12h3.2l2-6 3 13 2.8-9 2 5.5 1.7-3.5h4.3" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button id="eyeBtn" class="icobtn hdr-btn hdr-eye" title="Mostrar / ocultar menús"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.6 12 5.6 21.5 12 21.5 12 18 18.4 12 18.4 2.5 12 2.5 12z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.1" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button id="rotBtn" class="icobtn hdr-btn hdr-rot" title="Detener rotación del globo" aria-pressed="false"><svg class="ico-pausa" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M10 8.5v7M14 8.5v7" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg><svg class="ico-girar" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M19.8 3.8v3.6h-3.6" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.3 9.2v5.6l4.6-2.8z" fill="currentColor"/></svg></button>
     <button id="infoBtn" title="Canal de avisos en Telegram e información" class="tgbtn hdr-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.9 4.3 18.7 19.4c-.24 1.06-.87 1.32-1.76.82l-4.86-3.58-2.35 2.26c-.26.26-.48.48-.98.48l.35-4.94L18 5.86c.39-.35-.08-.54-.6-.19L6.6 12.55l-4.79-1.5c-1.04-.33-1.06-1.04.22-1.54l18.72-7.22c.87-.32 1.63.2 1.15 2.01z"/></svg></button>
     <button id="ciclonHdrBtn" title="CICLÓN·MONITOR — Ciclones tropicales y clima" class="icobtn hdr-btn hdr-ciclon ciclon-hdr-btn"><img src="icon-ciclon.png" alt="CICLÓN·MONITOR" width="16" height="16"></button>
     <button id="mapBtn" class="icobtn hdr-btn hdr-map" title="Cambiar vista: globo / mapa con ciudades"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 2.4v1.9M12 19.7v1.9M2.4 12h1.9M19.7 12h1.9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M15.4 8.6 10.9 10.9 8.6 15.4 13.1 13.1z" fill="currentColor"/><circle cx="12" cy="12" r="1.15" fill="var(--panel)"/></svg></button>
@@ -1525,6 +1538,7 @@ body.ocultarT #timeline{display:none}
     <span id="rpCount"></span>
     <button id="rpClose" title="Salir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg></button>
   </div>
+  <div id="rpInfo" class="vacio"><span class="rpi-mag" id="rpiMag">—</span><div class="rpi-txt"><div class="rpi-place" id="rpiPlace">—</div><div class="rpi-meta" id="rpiMeta"></div></div></div>
   <div id="rpProg"><div id="rpFill"></div></div>
 </div>
 
@@ -1803,6 +1817,8 @@ function addMarkers(quakes){
 /* ================= interacción ================= */
 const VEL_ROTACION = 2*Math.PI/120;   // rotación ambiental: 1 vuelta cada 2 minutos
 let VEL_ROTACION_ACTUAL = VEL_ROTACION;   // 0 mientras el modo trazo está activo
+let rotPausada = false;                   // pausa manual de la rotación (botón de cabecera)
+try{ rotPausada = localStorage.getItem('sm_rot_pausa') === '1'; }catch(e){}
 let dragging=false, px=0, py=0, rotY=0, rotX=0.35, targetDist=camDist;
 const pointers = new Map();   // punteros activos (dedos o mouse)
 let pinchDist = 0;
@@ -3604,7 +3620,7 @@ document.getElementById('anExport').addEventListener('click', e=>{
 
 /* ================= reproducción animada (replay) ================= */
 let rpActivo=false, rpPausa=false, rpDatos=[], rpIdx=0, rpReloj=0, rpT0=0, rpT1=0;
-let rpVel=2, rpUltimoUI=0;
+let rpVel=2, rpUltimoUI=0, rpInfoIdx=-1;
 const rpGrupo = new THREE.Group();
 globe.add(rpGrupo);
 /* trazo que une los epicentros en orden cronológico: dibuja el recorrido
@@ -3686,6 +3702,7 @@ function rpLimpiar(){
   rpGrupo.clear();
   rpTrazo.clear();
   rpIdx = 0;
+  rpInfoIdx = -1;
 }
 
 function rpSalir(){
@@ -3725,6 +3742,24 @@ function rpAnimarPops(ahora){
   }
 }
 
+/* cintillo: datos del último sismo aparecido en la reproducción */
+function rpMostrarInfo(){
+  if(rpIdx === rpInfoIdx) return;
+  rpInfoIdx = rpIdx;
+  const box = document.getElementById('rpInfo');
+  if(!box) return;
+  if(rpIdx === 0){ box.classList.add('vacio'); return; }
+  const d = rpDatos[rpIdx-1];
+  const mag = Number(d.mag);
+  box.classList.remove('vacio');
+  const mg = document.getElementById('rpiMag');
+  mg.textContent = 'M ' + (isFinite(mag) ? mag.toFixed(1) : '?');
+  mg.style.background = magCss(isFinite(mag) ? mag : 0);
+  document.getElementById('rpiPlace').textContent = d.place || '—';
+  const prof = isFinite(Number(d.depth)) ? ' · ' + t('rpProf') + ' ' + Math.round(Number(d.depth)) + ' km' : '';
+  document.getElementById('rpiMeta').textContent = fmtTime(d.time) + prof + (d.src ? ' · ' + d.src : '');
+}
+
 function rpActualizarUI(forzar){
   const ahora = performance.now();
   if(!forzar && ahora-rpUltimoUI < 120) return;
@@ -3736,6 +3771,7 @@ function rpActualizarUI(forzar){
       {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
   document.getElementById('rpCount').textContent =
     t('rpEventos').replace('{n}', rpIdx).replace('{tot}', rpDatos.length);
+  rpMostrarInfo();
 }
 
 /* saltar a una posición del recorrido */
@@ -4363,7 +4399,7 @@ const I18N = {
     bvOmitir:'Omitir', bvSig:'Siguiente →', bvEmpezar:'Empezar',
     bvVerInstruc:'📲 Cómo instalar la app en tu teléfono',
     reproducir:'▶ Reproducir en el globo',
-    rpEventos:'{n} de {tot} sismos', rpVacio:'No hay datos para reproducir en este rango.',
+    rpEventos:'{n} de {tot} sismos', rpProf:'Prof.', rotPausar:'Detener rotación del globo', rotSeguir:'Continuar rotación del globo', rpVacio:'No hay datos para reproducir en este rango.',
     infoT:'Qué es SISMO·MONITOR',
     infoQue:'Un panel gratuito que muestra los sismos registrados en el mundo, minuto a minuto, con especial atención a Venezuela y el Caribe. Toca cualquier punto del globo o de la lista para ver los detalles del sismo.',
     infoCanalT:'Canal de avisos en Telegram',
@@ -4462,7 +4498,7 @@ const I18N = {
     bvOmitir:'Skip', bvSig:'Next →', bvEmpezar:'Start',
     bvVerInstruc:'📲 How to install the app on your phone',
     reproducir:'▶ Play on the globe',
-    rpEventos:'{n} of {tot} earthquakes', rpVacio:'No data to play in this range.',
+    rpEventos:'{n} of {tot} earthquakes', rpProf:'Depth', rotPausar:'Stop globe rotation', rotSeguir:'Resume globe rotation', rpVacio:'No data to play in this range.',
     infoT:'What is SISMO·MONITOR',
     infoQue:'A free dashboard showing earthquakes registered worldwide, minute by minute, with special attention to Venezuela and the Caribbean. Tap any point on the globe or in the list to see the details.',
     infoCanalT:'Telegram alert channel',
@@ -4501,6 +4537,7 @@ function aplicarIdioma(){
   });
   document.getElementById('langBtn').textContent = LANG==='es' ? 'EN' : 'ES';
   document.getElementById('loadingTxt').textContent = t('cargando');
+  if(typeof actualizarBtnRot==='function') actualizarBtnRot();
 }
 document.getElementById('langBtn').addEventListener('click', ()=>{
   LANG = LANG==='es' ? 'en' : 'es';
@@ -4524,6 +4561,20 @@ function alternarMenus(ocultar){
   }
 }
 document.getElementById('eyeBtn').addEventListener('click', ()=>alternarMenus());
+/* detener / continuar la rotación automática del globo */
+function actualizarBtnRot(){
+  const b = document.getElementById('rotBtn');
+  if(!b) return;
+  b.classList.toggle('pausada', rotPausada);
+  b.setAttribute('aria-pressed', rotPausada ? 'true' : 'false');
+  b.title = t(rotPausada ? 'rotSeguir' : 'rotPausar');
+}
+document.getElementById('rotBtn').addEventListener('click', ()=>{
+  rotPausada = !rotPausada;
+  try{ localStorage.setItem('sm_rot_pausa', rotPausada ? '1' : '0'); }catch(e){}
+  actualizarBtnRot();
+});
+actualizarBtnRot();
 
 /* en escritorio: mostrar u ocultar cada panel acoplado desde la cabecera */
 [['pnDatos','ocultarL','left'],['pnEventos','ocultarR','right'],['pnTl','ocultarT','timeline']]
@@ -5047,7 +5098,7 @@ function animate(){
     rotY += (flyTarget.rotY-rotY)*0.08;
     rotX += (flyTarget.rotX-rotX)*0.08;
     if(Math.abs(flyTarget.rotY-rotY)<0.002 && Math.abs(flyTarget.rotX-rotX)<0.002) flyTarget=null;
-  } else if(!dragging){
+  } else if(!dragging && !rotPausada){
     const dt = t - (animate._t ?? t);
     rotY += VEL_ROTACION_ACTUAL * dt; // radianes/segundo, independiente de los FPS
   }
