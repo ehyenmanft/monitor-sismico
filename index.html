@@ -2869,7 +2869,7 @@ function dibujarGutenbergRichter(datos){
 /* ================= mapa satelital ================= */
 let satMapa=null, satCapa=null, satWatch=null, satYo=null, satYoCirc=null, leafletListo=false;
 let satCapaEsri=null, satCapaNasa=null, satCapaMapa=null, satCapaActual='mapa';
-let satPlacas=null, satTrazo=null, satIsoseistas=null, satRpGrupo=null, satRpTrazo=null;
+let satPlacas=null, satTrazo=null, satIsoseistas=null, satRpGrupo=null, satRpTrazo=null, satRpAro=null;
 
 const CIUDADES_REF = [
   {n:'Caracas', lat:10.4806, lon:-66.9036},
@@ -3672,6 +3672,15 @@ const rpBanda = m => rpBandas.find(b=>m < b.max) || rpBandas[3];
 
 const rpMatTrazo = new THREE.LineBasicMaterial({color:0xf07f3c, transparent:true, opacity:0.42});
 
+/* aro resaltante animado para el sismo actual en reproducción (3D) */
+const rpAroGeo = new THREE.RingGeometry(1.35, 1.85, 32);
+const rpAro = new THREE.Mesh(rpAroGeo, new THREE.MeshBasicMaterial({color:0xf07f3c, transparent:true, opacity:0.9, side:THREE.DoubleSide}));
+const rpAro2 = new THREE.Mesh(rpAroGeo, new THREE.MeshBasicMaterial({color:0xf07f3c, transparent:true, opacity:0.9, side:THREE.DoubleSide}));
+rpAro.visible = false;
+rpAro2.visible = false;
+globe.add(rpAro);
+globe.add(rpAro2);
+
 /* arco geodésico entre dos epicentros, elevado sobre la superficie para que
    no se hunda en el globo; el número de segmentos crece con la distancia */
 function rpArco(a, b){
@@ -3706,6 +3715,42 @@ function rpSatAgregarPunto(d, prevD){
     }).addTo(satRpTrazo);
   }
 }
+function rpSatResaltar(d){
+  if(satRpAro && satMapa){ satMapa.removeLayer(satRpAro); satRpAro = null; }
+  if(!d || !satMapa || !rpActivo || rpModo !== '2d') return;
+  const mag = Number(d.mag);
+  const col = '#' + magColor(isFinite(mag) ? mag : 0).toString(16).padStart(6, '0');
+  satRpAro = L.marker([d.lat, d.lon], {
+    icon: L.divIcon({
+      className: 'seismic-shockwave',
+      html: '<div class="sw-ring r1" style="border-color:'+col+'"></div><div class="sw-ring r2" style="border-color:'+col+'"></div>',
+      iconSize: [0,0]
+    }),
+    pane: 'paneIsoseistas',
+    interactive: false
+  }).addTo(satMapa);
+}
+function rpResaltar(d){
+  if(!d){
+    rpAro.visible = false; rpAro2.visible = false;
+    rpSatResaltar(null);
+    return;
+  }
+  const mag = Number(d.mag);
+  const colHex = magColor(isFinite(mag) ? mag : 0);
+  const pos = latLonToV3(d.lat, d.lon, R*1.007);
+  const base = rpBanda(isFinite(mag) ? mag : 0).r;
+  const ahora = performance.now();
+  [rpAro, rpAro2].forEach(aro=>{
+    aro.position.copy(pos);
+    aro.lookAt(0,0,0);
+    aro.material.color.setHex(colHex);
+    aro.userData.base = base;
+    aro.userData.nace = ahora;
+    aro.visible = true;
+  });
+  if(rpModo === '2d') rpSatResaltar(d);
+}
 function rpSatRedibujar(){
   if(!satRpGrupo) return;
   satRpGrupo.clearLayers();
@@ -3713,6 +3758,7 @@ function rpSatRedibujar(){
   for(let i = 0; i < rpIdx; i++){
     rpSatAgregarPunto(rpDatos[i], i > 0 ? rpDatos[i-1] : null);
   }
+  if(rpIdx > 0) rpSatResaltar(rpDatos[rpIdx-1]);
 }
 function rpCentrarVista(regK, lista){
   const reg = REGIONES[regK];
@@ -3747,6 +3793,7 @@ function rpCambiarModo(nuevoModo){
   } else {
     if(satRpGrupo) satRpGrupo.clearLayers();
     if(satRpTrazo) satRpTrazo.clearLayers();
+    rpSatResaltar(null);
     cerrarSat();
     rpCentrarVista(rpRegActual, rpDatos);
   }
@@ -3799,6 +3846,7 @@ function rpLimpiar(){
   const rl = document.getElementById('rpLista'); if(rl) rl.textContent = '';
   if(satRpGrupo) satRpGrupo.clearLayers();
   if(satRpTrazo) satRpTrazo.clearLayers();
+  rpResaltar(null);
 }
 
 function rpSalir(){
@@ -3834,6 +3882,7 @@ function rpListaAgregar(d){
   row.append(mg, pl, tm);
   row.addEventListener('click', ()=>{
     if(!isFinite(d.lat) || !isFinite(d.lon)) return;
+    rpResaltar(d);
     if(rpModo === '2d' && satMapa) satMapa.setView([d.lat, d.lon], Math.max(satMapa.getZoom(), 6), {animate:true});
     else flyTo(d.lat, d.lon);
   });
@@ -3872,6 +3921,16 @@ function rpAnimarPops(ahora){
     const p = edad/700;
     m.scale.setScalar(p<0.35 ? (p/0.35)*1.9 : 1.9-(p-0.35)/0.65*0.9);
   }
+  if(rpAro.visible){
+    const dur = 1600;
+    const base = rpAro.userData.base || 1.5;
+    const f1 = ((ahora - (rpAro.userData.nace || 0)) % dur) / dur;
+    const f2 = (f1 + 0.5) % 1;
+    rpAro.scale.setScalar(base * (1 + 2.2 * f1));
+    rpAro.material.opacity = Math.max(0, 0.95 * (1 - f1));
+    rpAro2.scale.setScalar(base * (1 + 2.2 * f2));
+    rpAro2.material.opacity = Math.max(0, 0.95 * (1 - f2));
+  }
 }
 
 /* cintillo: datos del último sismo aparecido en la reproducción */
@@ -3880,7 +3939,7 @@ function rpMostrarInfo(){
   rpInfoIdx = rpIdx;
   const box = document.getElementById('rpInfo');
   if(!box) return;
-  if(rpIdx === 0){ box.classList.add('vacio'); return; }
+  if(rpIdx === 0){ box.classList.add('vacio'); rpResaltar(null); return; }
   const d = rpDatos[rpIdx-1];
   const mag = Number(d.mag);
   box.classList.remove('vacio');
@@ -3890,6 +3949,7 @@ function rpMostrarInfo(){
   document.getElementById('rpiPlace').textContent = d.place || '—';
   const prof = isFinite(Number(d.depth)) ? ' · ' + t('rpProf') + ' ' + Math.round(Number(d.depth)) + ' km' : '';
   document.getElementById('rpiMeta').textContent = fmtTime(d.time) + prof + (d.src ? ' · ' + d.src : '');
+  rpResaltar(d);
 }
 
 function rpActualizarUI(forzar){
